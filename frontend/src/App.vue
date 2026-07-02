@@ -6,13 +6,53 @@ import ExamForm from './components/ExamForm.vue'
 import ExamAttempt from './components/ExamAttempt.vue'
 import ExamDashboard from './components/ExamDashboard.vue'
 
-const { exams, loadExams, apiError } = useApi()
+const { exams, loadExams, apiError, deleteExam } = useApi()
 const view = ref('professor')
 const selectedExam = ref(null)
+const editingExam = ref(null)
 const activeSection = ref('list')
 
 const showProfessor = computed(() => view.value === 'professor')
 const showStudent = computed(() => view.value === 'student')
+
+function handleSelectExam(exam) {
+  selectedExam.value = exam
+  editingExam.value = null
+  activeSection.value = showProfessor.value ? 'details' : 'attempt'
+}
+
+async function handleDeleteExam(exam) {
+  if (!confirm(`Tem certeza que deseja excluir a prova "${exam.title}"?`)) {
+    return
+  }
+
+  await deleteExam(exam.id)
+  if (selectedExam.value?.id === exam.id) {
+    selectedExam.value = null
+  }
+  if (editingExam.value?.id === exam.id) {
+    editingExam.value = null
+  }
+  await loadExams()
+}
+
+function handleEditExam(exam) {
+  editingExam.value = exam
+  selectedExam.value = exam
+  activeSection.value = 'details'
+}
+
+async function handleExamUpdated(updatedExam) {
+  if (selectedExam.value?.id === updatedExam.id) {
+    selectedExam.value = updatedExam
+  }
+  editingExam.value = null
+  await loadExams()
+}
+
+function handleCancelEdit() {
+  editingExam.value = null
+}
 
 loadExams()
 </script>
@@ -55,14 +95,23 @@ loadExams()
           <div class="panel-column">
             <ExamList
               :exams="exams"
-              @select-exam="selectedExam = $event; activeSection = showProfessor ? 'details' : 'attempt'"
+              :show-actions="showProfessor"
+              @select-exam="handleSelectExam"
+              @edit-exam="handleEditExam"
+              @delete-exam="handleDeleteExam"
               @refresh="loadExams"
             />
           </div>
 
           <div class="panel-column">          
 
-            <ExamForm v-if="showProfessor" @exam-created="loadExams" />
+            <ExamForm
+              v-if="showProfessor"
+              :exam="editingExam"
+              @exam-created="loadExams"
+              @exam-updated="handleExamUpdated"
+              @cancel-edit="handleCancelEdit"
+            />
 
             <div v-if="showProfessor && selectedExam" class="panel-card selected-exam-card">
               <div class="card-header">

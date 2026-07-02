@@ -1,20 +1,29 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import axios from 'axios'
 
 const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:9000/api'
-const emit = defineEmits(['exam-created'])
-const form = ref({
-  title: '',
-  description: '',
-  questions: [
-    { text: '', points: 1, correctOption: 0, options: [
-      { text: '' },
-      { text: '' },
-    ] },
-  ],
+const emit = defineEmits(['exam-created', 'exam-updated', 'cancel-edit'])
+const props = defineProps({
+  exam: { type: Object, default: null },
 })
+
+const form = ref(createDefaultForm())
 const error = ref(null)
+
+watch(
+  () => props.exam,
+  (exam) => {
+    if (exam) {
+      form.value.title = exam.title
+      form.value.description = exam.description || ''
+    } else {
+      form.value = createDefaultForm()
+    }
+    error.value = null
+  },
+  { immediate: true }
+)
 
 function addQuestion() {
   form.value.questions.push({
@@ -60,21 +69,41 @@ async function submit() {
       })),
     }
 
-    await axios.post(`${apiUrl}/exams`, payload)
+    if (props.exam && props.exam.id) {
+      const updatedExam = await axios.put(`${apiUrl}/exams/${props.exam.id}`, {
+        title: payload.title,
+        description: payload.description,
+      })
+      emit('exam-updated', updatedExam.data)
+    } else {
+      await axios.post(`${apiUrl}/exams`, payload)
+      emit('exam-created')
+    }
+
     error.value = null
     form.value = createDefaultForm()
-    emit('exam-created')
   } catch (err) {
     error.value = err.response?.data?.message || err.message
   }
+}
+
+function cancelEdit() {
+  form.value = createDefaultForm()
+  error.value = null
+  emit('cancel-edit')
 }
 </script>
 
 <template>
   <div class="exam-form panel-card">
     <div class="card-header">
-      <h3>Cadastrar prova</h3>
-      <p>Use este formulário para criar novas avaliações e adicionar questões com alternativas.</p>
+      <h3>{{ props.exam ? 'Editar prova' : 'Cadastrar prova' }}</h3>
+      <p>
+        {{ props.exam
+          ? 'Atualize o título e a descrição desta prova. As questões permanecem inalteradas.'
+          : 'Use este formulário para criar novas avaliações e adicionar questões com alternativas.'
+        }}
+      </p>
     </div>
 
     <label class="field">
@@ -127,7 +156,10 @@ async function submit() {
 
     <div class="form-actions">
       <button type="button" class="secondary" @click="addQuestion">Adicionar questão</button>
-      <button type="button" class="primary" @click="submit">Salvar prova</button>
+      <button type="button" class="primary" @click="submit">
+        {{ props.exam ? 'Atualizar prova' : 'Salvar prova' }}
+      </button>
+      <button v-if="props.exam" type="button" class="ghost" @click="cancelEdit">Cancelar</button>
     </div>
 
     <p v-if="error" class="error">{{ error }}</p>
