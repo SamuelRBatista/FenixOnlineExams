@@ -1,0 +1,72 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: teste-fenix-backend
+    env_file:
+      - ./backend/.env
+    depends_on:
+      - postgres
+      - redis
+    ports:
+      - '9000:9000'
+    volumes:
+      - ./backend:/var/www/html
+      - ./backend/vendor:/var/www/html/vendor
+      - ./backend/node_modules:/var/www/html/node_modules
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - APP_URL=http://localhost:9000
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_DATABASE=fenix
+      - DB_USERNAME=fenix
+      - DB_PASSWORD=secret
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_CLIENT=phpredis
+    command: >
+      bash -lc "composer install --ansi && php artisan key:generate --ansi --force && \
+      until php -r 'try { new PDO(\"pgsql:host=postgres;port=5432;dbname=fenix\", \"fenix\", \"secret\"); } catch (Exception $e) { sleep(2); exit(1);}'; do echo 'Waiting for Postgres...'; sleep 2; done && \
+      php artisan migrate --force --ansi && php -S 0.0.0.0:9000 -t public"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: teste-fenix-frontend
+    depends_on:
+      - backend
+    ports:
+      - '5173:5173'
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - VITE_API_URL=http://localhost:9000/api
+    command: npm run dev -- --host 0.0.0.0 --port 5173
+
+  postgres:
+    image: postgres:16
+    container_name: teste-fenix-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fenix
+      POSTGRES_USER: fenix
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - '5432:5432'
+
+  redis:
+    image: redis:7
+    container_name: teste-fenix-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+
+volumes:
+  postgres-data:
